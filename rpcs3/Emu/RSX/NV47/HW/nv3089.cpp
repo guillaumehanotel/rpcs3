@@ -517,6 +517,11 @@ namespace rsx
 				}
 
 				linear_pixels = sw_temp.data();
+
+				// The padded buffer is tightly packed at the power-of-two width,
+				// so the swizzle pass must walk it at that pitch, not the source pitch.
+				// Using the source pitch reads past the end of the padded buffer.
+				linear_pitch = sw_width * out_bpp;
 			}
 
 			switch (out_bpp)
