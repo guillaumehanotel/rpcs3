@@ -3,6 +3,7 @@
 #include "Emu/Io/PadHandler.h"
 #include "util/dyn_lib.hpp"
 
+#include <array>
 #include <unordered_map>
 
 #ifndef NOMINMAX
@@ -96,6 +97,15 @@ class xinput_pad_handler final : public PadHandlerBase
 	struct XInputDevice : public PadDevice
 	{
 		u32 deviceNumber{ 0 };
+		// "XInput Pad #Any": merge the input of every connected slot. deviceNumber then follows the last active slot.
+		bool merge_all_slots{ false };
+		struct slot_state
+		{
+			bool connected{ false };
+			DWORD packet_number{ 0 };
+			steady_clock::time_point next_poll{};
+		};
+		std::array<slot_state, XUSER_MAX_COUNT> slots{};
 		bool is_scp_device{ false };
 		DWORD state{ ERROR_NOT_CONNECTED }; // holds internal controller state change
 		SCP_EXTN state_scp{};
@@ -121,6 +131,8 @@ private:
 	using PFN_XINPUTGETBATTERYINFORMATION = DWORD(WINAPI*)(DWORD, BYTE, XINPUT_BATTERY_INFORMATION*);
 
 	int GetDeviceNumber(const std::string& padId);
+	bool is_merged_device(const std::string& padId) const;
+	PadHandlerBase::connection update_merged_connection(XInputDevice* dev);
 	static std::unordered_map<u32, u16> get_button_values_base(const XINPUT_STATE& state, trigger_recognition_mode trigger_mode);
 	static std::unordered_map<u32, u16> get_button_values_scp(const SCP_EXTN& state, trigger_recognition_mode trigger_mode);
 

@@ -185,6 +185,11 @@ u32 xinput_pad_handler::get_battery_level(const std::string& padId)
 	}
 }
 
+bool xinput_pad_handler::is_merged_device(const std::string& padId) const
+{
+	return padId == m_name_string + "Any";
+}
+
 int xinput_pad_handler::GetDeviceNumber(const std::string& padId)
 {
 	if (!Init())
@@ -193,6 +198,19 @@ int xinput_pad_handler::GetDeviceNumber(const std::string& padId)
 	const usz pos = padId.find(m_name_string);
 	if (pos == umax)
 		return -1;
+
+	if (is_merged_device(padId))
+	{
+		// Use the first connected slot for the one-shot helpers (rumble test, battery level)
+		for (DWORD i = 0; i < XUSER_MAX_COUNT; i++)
+		{
+			XINPUT_STATE state;
+			if (xinputGetState(i, &state) == ERROR_SUCCESS)
+				return static_cast<int>(i);
+		}
+
+		return 0;
+	}
 
 	const int device_number = std::stoul(padId.substr(pos + 12)) - 1; // Controllers 1-n in GUI
 	if (device_number >= XUSER_MAX_COUNT)
@@ -439,6 +457,10 @@ std::vector<pad_list_entry> xinput_pad_handler::list_devices()
 		if (result == ERROR_SUCCESS)
 			xinput_pads_list.emplace_back(m_name_string + std::to_string(i + 1), false); // Controllers 1-n in GUI
 	}
+
+	// Pseudo device that listens to every slot at once.
+	// Useful when the slot of a controller is not stable (e.g. virtual controllers of streaming hosts).
+	xinput_pads_list.emplace_back(m_name_string + "Any", false);
 	return xinput_pads_list;
 }
 
@@ -451,6 +473,7 @@ std::shared_ptr<PadDevice> xinput_pad_handler::get_device(const std::string& dev
 
 	std::shared_ptr<XInputDevice> dev = std::make_shared<XInputDevice>();
 	dev->deviceNumber = static_cast<u32>(device_number);
+	dev->merge_all_slots = is_merged_device(device);
 
 	return dev;
 }
@@ -499,6 +522,9 @@ PadHandlerBase::connection xinput_pad_handler::update_connection(const std::shar
 	if (!dev)
 		return connection::disconnected;
 
+	if (dev->merge_all_slots)
+		return update_merged_connection(dev);
+
 	dev->state = ERROR_NOT_CONNECTED;
 	dev->state_scp = {};
 	dev->state_base = {};
@@ -516,6 +542,82 @@ PadHandlerBase::connection xinput_pad_handler::update_connection(const std::shar
 		return connection::connected;
 
 	return connection::disconnected;
+}
+
+PadHandlerBase::connection xinput_pad_handler::update_merged_connection(XInputDevice* dev)
+{
+	const steady_clock::time_point now = steady_clock::now();
+
+	XINPUT_STATE merged{};
+	bool any_connected = false;
+	bool active_slot_connected = false;
+	s32 first_connected = -1;
+	s32 changed_slot = -1;
+
+	const auto pick_axis = [](SHORT a, SHORT b) -> SHORT
+	{
+		return std::abs(static_cast<int>(b)) > std::abs(static_cast<int>(a)) ? b : a;
+	};
+
+	for (u32 i = 0; i < XUSER_MAX_COUNT; i++)
+	{
+		XInputDevice::slot_state& slot = dev->slots[i];
+
+		// Polling an empty slot is expensive, so only retry every now and then
+		if (!slot.connected && now < slot.next_poll)
+			continue;
+
+		XINPUT_STATE state{};
+		if (xinputGetState(i, &state) != ERROR_SUCCESS)
+		{
+			slot.connected = false;
+			slot.next_poll = now + 500ms;
+			continue;
+		}
+
+		if (slot.connected && state.dwPacketNumber != slot.packet_number)
+			changed_slot = static_cast<s32>(i);
+
+		slot.connected = true;
+		slot.packet_number = state.dwPacketNumber;
+
+		if (first_connected < 0)
+			first_connected = static_cast<s32>(i);
+
+		if (i == dev->deviceNumber)
+			active_slot_connected = true;
+
+		if (!any_connected)
+		{
+			merged = state;
+			any_connected = true;
+			continue;
+		}
+
+		merged.Gamepad.wButtons |= state.Gamepad.wButtons;
+		merged.Gamepad.bLeftTrigger = std::max(merged.Gamepad.bLeftTrigger, state.Gamepad.bLeftTrigger);
+		merged.Gamepad.bRightTrigger = std::max(merged.Gamepad.bRightTrigger, state.Gamepad.bRightTrigger);
+		merged.Gamepad.sThumbLX = pick_axis(merged.Gamepad.sThumbLX, state.Gamepad.sThumbLX);
+		merged.Gamepad.sThumbLY = pick_axis(merged.Gamepad.sThumbLY, state.Gamepad.sThumbLY);
+		merged.Gamepad.sThumbRX = pick_axis(merged.Gamepad.sThumbRX, state.Gamepad.sThumbRX);
+		merged.Gamepad.sThumbRY = pick_axis(merged.Gamepad.sThumbRY, state.Gamepad.sThumbRY);
+	}
+
+	dev->is_scp_device = false;
+	dev->state_scp = {};
+	dev->state_base = merged;
+	dev->state = any_connected ? ERROR_SUCCESS : ERROR_NOT_CONNECTED;
+
+	if (!any_connected)
+		return connection::disconnected;
+
+	// Rumble and battery follow the slot that was used last
+	if (changed_slot >= 0)
+		dev->deviceNumber = static_cast<u32>(changed_slot);
+	else if (!active_slot_connected)
+		dev->deviceNumber = static_cast<u32>(first_connected);
+
+	return connection::connected;
 }
 
 void xinput_pad_handler::get_extended_info(const pad_ensemble& binding)
