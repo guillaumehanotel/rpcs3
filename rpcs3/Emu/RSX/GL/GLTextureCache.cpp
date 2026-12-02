@@ -105,16 +105,23 @@ namespace gl
 			std::vector<u8> tmp_data(rsx_pitch * height);
 			std::memcpy(tmp_data.data(), dst, tmp_data.size());
 
+			// The linear copy only holds rsx_pitch bytes per row. Some sections report a pitch that is
+			// smaller than width * bpp; walking the full width then reads past the end of tmp_data.
+			const auto clamp_swizzle_width = [&](u32 bpp) -> u16
+			{
+				return static_cast<u16>(std::min<u32>(width, rsx_pitch / bpp));
+			};
+
 			switch (type)
 			{
 			case gl::texture::type::uint_8_8_8_8_rev:
 			case gl::texture::type::uint_8_8_8_8:
 			case gl::texture::type::uint_24_8:
-				rsx::convert_linear_swizzle<u32, false>(tmp_data.data(), dst, width, height, rsx_pitch);
+				rsx::convert_linear_swizzle<u32, false>(tmp_data.data(), dst, clamp_swizzle_width(sizeof(u32)), height, rsx_pitch);
 				break;
 			case gl::texture::type::ushort_5_6_5:
 			case gl::texture::type::ushort:
-				rsx::convert_linear_swizzle<u16, false>(tmp_data.data(), dst, width, height, rsx_pitch);
+				rsx::convert_linear_swizzle<u16, false>(tmp_data.data(), dst, clamp_swizzle_width(sizeof(u16)), height, rsx_pitch);
 				break;
 			default:
 				rsx_log.error("Unexpected swizzled texture format 0x%x", static_cast<u32>(format));

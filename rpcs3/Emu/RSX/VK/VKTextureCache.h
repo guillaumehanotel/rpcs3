@@ -349,15 +349,22 @@ namespace vk
 				rsx::simple_array<u8> tmp_data(rsx_pitch * height);
 				std::memcpy(tmp_data.data(), data, tmp_data.size());
 
+				// The linear copy only holds rsx_pitch bytes per row. Some sections report a pitch that is
+				// smaller than width * bpp; walking the full width then reads past the end of tmp_data.
+				const auto clamp_swizzle_width = [&](u32 bpp) -> u16
+				{
+					return static_cast<u16>(std::min<u32>(width, rsx_pitch / bpp));
+				};
+
 				switch (gcm_format)
 				{
 				case CELL_GCM_TEXTURE_A8R8G8B8:
 				case CELL_GCM_TEXTURE_DEPTH24_D8:
-					rsx::convert_linear_swizzle<u32, false>(tmp_data.data(), data, width, height, rsx_pitch);
+					rsx::convert_linear_swizzle<u32, false>(tmp_data.data(), data, clamp_swizzle_width(sizeof(u32)), height, rsx_pitch);
 					break;
 				case CELL_GCM_TEXTURE_R5G6B5:
 				case CELL_GCM_TEXTURE_DEPTH16:
-					rsx::convert_linear_swizzle<u16, false>(tmp_data.data(), data, width, height, rsx_pitch);
+					rsx::convert_linear_swizzle<u16, false>(tmp_data.data(), data, clamp_swizzle_width(sizeof(u16)), height, rsx_pitch);
 					break;
 				default:
 					rsx_log.error("Unexpected swizzled texture format 0x%x", gcm_format);
