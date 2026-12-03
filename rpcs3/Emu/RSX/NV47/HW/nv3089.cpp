@@ -438,7 +438,8 @@ namespace rsx
 
 			if (need_clip)
 			{
-				temp3.resize(dst.pitch * dst.clip_height);
+				// The swizzle pass reads out_h rows of this buffer, even when the clip is shorter
+				temp3.resize(dst.pitch * std::max<u32>(dst.clip_height, out_h));
 
 				if (need_convert)
 				{

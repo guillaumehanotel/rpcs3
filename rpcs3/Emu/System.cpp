@@ -4306,7 +4306,10 @@ void Emulator::Kill(bool allow_autoexit, bool savestate, savestate_stage* save_s
 				g_emu_callbacks.enable_gamemode(false);
 			}
 
-			if (allow_autoexit)
+			// A savestate reload asks the game to exit first. Games that honor the request stop through
+			// _sys_process_exit, which allows autoexit. In no-gui mode that closes RPCS3 before the savestate
+			// can boot. The continuous mode is only set while such a restart is pending, so skip the quit.
+			if (allow_autoexit && !ContinuousModeEnabled(false))
 			{
 				const bool autoexit = g_cfg.misc.autoexit.get();
 				sys_log.notice("Quit with main_window::closeEvent. (autoexit=%d)", autoexit);
