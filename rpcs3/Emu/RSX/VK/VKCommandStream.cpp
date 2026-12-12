@@ -144,4 +144,12 @@ namespace vk
 	{
 		m_enabled.store(state);
 	}
+
+	void driver_manager_t::reset()
+	{
+		// Event ids restart from 0 with every renderer instance. Keeping the old watermark would make
+		// notify_completed() ignore every new id until the counter catches up, which stalls the garbage collector.
+		m_eid_ctr.store(0);
+		m_last_completed_eid.store(0);
+	}
 }

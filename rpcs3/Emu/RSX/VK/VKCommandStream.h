@@ -57,6 +57,7 @@ namespace vk
 		void drain();
 
 		void set_enabled(bool state);
+		void reset();
 
 	private:
 		atomic_t<u64> m_eid_ctr = 0ull;

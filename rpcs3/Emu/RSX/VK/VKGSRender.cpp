@@ -1108,6 +1108,22 @@ bool VKGSRender::on_vram_exhausted(rsx::problem_severity severity)
 {
 	ensure(!vk::is_uninterruptible() && rsx::get_current_renderer()->is_current_thread());
 
+	if (m_vram_recovery_active)
+	{
+		// Recovery itself allocates (e.g. the resolve target of a surface being spilled).
+		// If that allocation fails too, recursing would only repeat the same steps until the stack overflows.
+		return false;
+	}
+
+	m_vram_recovery_active = true;
+	const bool result = on_vram_exhausted_impl(severity);
+	m_vram_recovery_active = false;
+	return result;
+}
+
+bool VKGSRender::on_vram_exhausted_impl(rsx::problem_severity severity)
+{
+
 	const auto resources = res();
 	bool texture_cache_relieved = false;
 	if (severity >= rsx::problem_severity::fatal)

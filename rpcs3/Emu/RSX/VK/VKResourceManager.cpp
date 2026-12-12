@@ -157,6 +157,12 @@ namespace vk
 		g_vmm_stats.clear();
 		g_event_ctr = 0;
 		g_last_completed_event = 0;
+
+		// This thread outlives the renderer (it is replaced after a device loss)
+		if (auto driver_manager = g_fxo->try_get<vk::driver_manager_thread>())
+		{
+			driver_manager->reset();
+		}
 	}
 
 	u64 vmm_get_application_memory_usage_impl(const memory_type_info& memory_type)

@@ -1737,7 +1737,7 @@ namespace vk
 			texture_cache_pool_usage > quota)
 		{
 			rsx_log.warning("Texture cache is using %lluM of memory which exceeds the allocation quota of %lluM",
-				texture_cache_pool_usage, quota);
+				texture_cache_pool_usage / 0x100000, quota / 0x100000);
 			return true;
 		}
 

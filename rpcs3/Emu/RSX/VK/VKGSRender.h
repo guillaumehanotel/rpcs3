@@ -195,6 +195,7 @@ private:
 
 	// Offloader thread deadlock recovery
 	rsx::atomic_bitmask_t<flush_queue_state> m_queue_status;
+	bool m_vram_recovery_active = false;
 	// A fault has no owning context: the core asks every context in turn. This is the one whose cache the pending deadlock replay invalidates.
 	rsx::context* m_offloader_fault_ctx = nullptr;
 	utils::address_range32 m_offloader_fault_range;
@@ -294,6 +295,7 @@ public:
 
 	// External callback to handle out of video memory problems
 	bool on_vram_exhausted(rsx::problem_severity severity);
+	bool on_vram_exhausted_impl(rsx::problem_severity severity);
 
 	// Handle pool creation failure due to fragmentation
 	void on_descriptor_pool_fragmentation(bool is_fatal);
