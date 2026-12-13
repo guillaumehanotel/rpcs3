@@ -294,6 +294,7 @@ namespace rsx
 
 			m_thread->last_code_jump = m_fifo_pos;
 			m_next_cmd_entry = get;
+			m_position_reset = true;
 
 			if (spin_cmd && m_fifo_pos == get)
 			{
@@ -401,6 +402,14 @@ namespace rsx
 				return true;
 			}
 
+			if (m_position_reset)
+			{
+				// GET was redirected while the last method was executing (e.g. recover_fifo() called from a method handler).
+				// The position already points at the next command: stepping over the "last argument" would resume
+				// 4 bytes too far, in the middle of a command.
+				return false;
+			}
+
 			m_fifo_pos += 4;
 			return false;
 		}
@@ -430,6 +439,8 @@ namespace rsx
 
 		void FIFO_control::read(register_pair& data)
 		{
+			m_position_reset = false;
+
 			if (m_remaining_commands)
 			{
 				// Previous block aborted to wait for PUT pointer

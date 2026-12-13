@@ -163,6 +163,9 @@ namespace rsx
 			u32 m_cmd = ~0u;
 			u32 m_next_cmd_entry = ~0u;
 
+			// Set when GET is redirected (jump, recovery, DMA control), cleared when the next command is read
+			bool m_position_reset = false;
+
 			u32 m_cache_addr = 0;
 			u32 m_cache_size = 0;
 			alignas(64) std::byte m_cache[8][128];
